@@ -10,7 +10,7 @@ const METHOD = { cash: '현금', transfer: '계좌이체', card: '카드' };
 const METHOD_CODE = { '현금': 'cash', '계좌이체': 'transfer', '카드': 'card' };
 const TZ = 'Asia/Seoul';
 
-/** 처음에 한 번 실행하면 시트 3개(판매기록·품목상세·요약)를 만들어요 */
+/** 처음에 한 번 실행하면 시트(요약·판매기록·품목상세·삭제목록)를 만들어요 */
 function setup() {
   sheets_();
 }
@@ -37,7 +37,8 @@ function handle_(p) {
     const sh = sheets_();
     if (p.action === 'add' && p.sale) add_(sh, p.sale);
     if (p.action === 'delete' && p.id) del_(sh, String(p.id));
-    return { ok: true, sales: list_(sh.sales), sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl() };
+    if (p.action === 'restore' && p.id) restore_(sh, String(p.id));
+    return { ok: true, sales: list_(sh.sales), deleted: listDel_(sh.trash), sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl() };
   } finally {
     lock.releaseLock();
   }
@@ -48,6 +49,7 @@ function sheets_() {
   let s = ss.getSheetByName('판매기록');
   let d = ss.getSheetByName('품목상세');
   let m = ss.getSheetByName('요약');
+  let t = ss.getSheetByName('삭제목록');
   if (!s) {
     s = ss.insertSheet('판매기록');
     s.appendRow(['거래번호', '시각(ms)', '날짜', '시간', '결제수단', '판매 내역', '수량', '금액', '품목(JSON)']);
@@ -66,7 +68,15 @@ function sheets_() {
     m = ss.insertSheet('요약', 0);
     summary_(m);
   }
-  return { sales: s, detail: d };
+  if (!t) {
+    t = ss.insertSheet('삭제목록');
+    t.appendRow(['거래번호', '시각(ms)', '날짜', '시간', '결제수단', '판매 내역', '수량', '금액', '품목(JSON)', '삭제 시각(ms)', '삭제 일시']);
+    t.setFrozenRows(1);
+    t.getRange('1:1').setFontWeight('bold');
+    t.hideColumns(2);
+    t.hideColumns(9, 2);
+  }
+  return { sales: s, detail: d, trash: t };
 }
 
 function summary_(m) {
@@ -93,7 +103,7 @@ function summary_(m) {
 
 function add_(sh, s) {
   const id = clean_(s.id).slice(0, 40);
-  if (!id || findRow_(sh.sales, id)) return; // 같은 기록이 다시 와도 한 번만 저장
+  if (!id || findRow_(sh.sales, id) || findRow_(sh.trash, id)) return; // 같은 기록이 다시 와도 한 번만 저장 (삭제한 기록도 되살리지 않음)
   const ts = Number(s.ts) || Date.now();
   const dt = new Date(ts);
   const day = Utilities.formatDate(dt, TZ, 'yyyy-MM-dd');
@@ -110,9 +120,36 @@ function add_(sh, s) {
     .setValues(items.map(function (i) { return [id, day, time, i.name, i.price, i.qty, i.price * i.qty, ml]; }));
 }
 
+/** 삭제: 완전히 지우지 않고 '삭제목록' 시트로 옮겨요 */
 function del_(sh, id) {
   const r = findRow_(sh.sales, id);
-  if (r) sh.sales.deleteRow(r);
+  if (!r) return;
+  const v = sh.sales.getRange(r, 1, 1, 9).getValues()[0];
+  const now = Date.now();
+  sh.trash.appendRow(v.concat([now, Utilities.formatDate(new Date(now), TZ, 'yyyy-MM-dd HH:mm:ss')]));
+  sh.sales.deleteRow(r);
+  delDetail_(sh, id);
+}
+
+/** 복구: '삭제목록'에서 꺼내 판매기록·품목상세로 되돌려요 */
+function restore_(sh, id) {
+  const r = findRow_(sh.trash, id);
+  if (!r) return;
+  const v = sh.trash.getRange(r, 1, 1, 9).getValues()[0];
+  sh.trash.deleteRow(r);
+  let items = [];
+  try { items = JSON.parse(v[8]); } catch (err) {}
+  add_(sh, { id: id, ts: Number(v[1]), method: METHOD_CODE[v[4]] || 'etc', items: items });
+  sortRows_(sh.sales, 9, [{ column: 2, ascending: true }]);
+  sortRows_(sh.detail, 8, [{ column: 2, ascending: true }, { column: 3, ascending: true }]);
+}
+
+function sortRows_(sheet, cols, spec) {
+  const n = sheet.getLastRow();
+  if (n > 2) sheet.getRange(2, 1, n - 1, cols).sort(spec);
+}
+
+function delDetail_(sh, id) {
   const n = sh.detail.getLastRow();
   if (n < 2) return;
   const ids = sh.detail.getRange(2, 1, n - 1, 1).getValues();
@@ -130,6 +167,18 @@ function list_(s) {
       let items = [];
       try { items = JSON.parse(v[8]); } catch (err) {}
       return { id: String(v[0]), ts: Number(v[1]), method: METHOD_CODE[v[4]] || 'etc', total: Number(v[7]) || 0, items: items };
+    });
+}
+
+function listDel_(t) {
+  const n = t.getLastRow();
+  if (n < 2) return [];
+  return t.getRange(2, 1, n - 1, 10).getValues()
+    .filter(function (v) { return v[0]; })
+    .map(function (v) {
+      let items = [];
+      try { items = JSON.parse(v[8]); } catch (err) {}
+      return { id: String(v[0]), ts: Number(v[1]), method: METHOD_CODE[v[4]] || 'etc', total: Number(v[7]) || 0, items: items, deletedAt: Number(v[9]) || 0 };
     });
 }
 
