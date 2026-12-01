@@ -152,7 +152,7 @@ h1 .px,h2 .px{font-weight:700}
 .dact .yes{border:0;background:var(--ink);color:#fff}
 .dact .yes b{font-family:var(--px);color:var(--lime);font-size:13px}
 .dact .yes.danger{background:#d9475f}.dact .yes.danger b{color:#fff}
-.toast{position:fixed;left:50%;bottom:22px;z-index:30;transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 32px);padding:10px 10px 10px 18px;border-radius:26px;background:var(--ink);color:#fff;font-size:14px;box-shadow:5px 5px 0 rgba(0,0,0,.15)}
+.toast{position:fixed;left:50%;bottom:22px;z-index:30;transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 32px);padding:12px 20px;border-radius:26px;background:var(--ink);color:#fff;font-size:14px;box-shadow:5px 5px 0 rgba(0,0,0,.15)}
 .toast[hidden]{display:none}
 .codein{width:100%;height:52px;margin:6px 0 4px;padding:0 16px;border:.8px solid var(--ink);border-radius:10px;font:22px var(--px);letter-spacing:.2em;text-align:center}
 .codein:focus{outline:2.5px solid var(--pink);outline-offset:1px}
@@ -243,7 +243,7 @@ h1 .px,h2 .px{font-weight:700}
     <div class="dact"><button type="button" class="no" id="mNo">다시 볼게요</button><button type="button" class="yes" id="mYes">기록하기 <b>&gt;&gt;</b></button></div>
   </div>
 </div>
-<div class="toast" id="toast" role="status" hidden><span id="tMsg"></span><button type="button" id="tUndo" hidden>되돌리기</button></div>
+<div class="toast" id="toast" role="status" hidden><span id="tMsg"></span></div>
 
 <script src="config.js"></script>
 <script>
@@ -327,7 +327,7 @@ async function commit(){
   const ts=Date.now(),sale={id:'s'+ts.toString(36)+Math.random().toString(36).slice(2,7),ts,day:dayKey(ts),items,
     total:items.reduce((a,i)=>a+i.price*i.qty,0),qty:items.reduce((a,i)=>a+i.qty,0),method};
   cart={};method=null;updateSell();window.scrollTo({top:0,behavior:'smooth'});
-  toast(`기록 완료 · ${won(sale.total)}원 · ${PAYL[sale.method]}`,sale.id);
+  toast(`기록 완료 · ${won(sale.total)}원 · ${PAYL[sale.method]}`);
   pending.push(sale);savePending();render();
   try{await push(sale);done(sale.id)}catch(e){}
   render();
@@ -530,10 +530,10 @@ $('#mYes').onclick=()=>{const f=onYes;if(!f)return;$('#mYes').disabled=true;clos
 $('#mNo').onclick=closeModal;$('#mX').onclick=closeModal;
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 document.addEventListener('keydown',e=>{if($('#modal').hidden)return;if(e.key==='Escape')closeModal();else if(e.key==='Enter'&&e.target.id==='codeIn'){e.preventDefault();$('#mYes').click()}});
-function toast(msg,undoId){
-  $('#tMsg').textContent=msg;const u=$('#tUndo');u.hidden=!undoId;u.onclick=()=>{removeSale(undoId);toast('기록을 취소했어요 · 휴지통에서 복구할 수 있어요')};
-  $('#toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>{$('#toast').hidden=true},undoId?6000:2600);
+function toast(msg){
+  $('#tMsg').textContent=msg;$('#toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>{$('#toast').hidden=true},2600);
 }
+
 
 /* ---- 시작 ---- */
 updateSell();
