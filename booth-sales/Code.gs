@@ -5,7 +5,7 @@
  */
 const BOOTH_CODE = '2027'; // ← 부스 코드 (판매 앱에서 처음 한 번 입력)
 
-const GOODS = ['히히웍스 연력', '히비 스티커', '토보보 운세 부적', '토보보 운세 부적 4종 세트', '히비 조각스티커'];
+const GOODS = ['히히웍스 연력', '히비 스티커', '토보보 운세 부적', '토보보 운세 부적 4종 세트', '히비 조각스티커', '뽑기'];
 const METHOD = { cash: '현금', transfer: '계좌이체', card: '카드' };
 const METHOD_CODE = { '현금': 'cash', '계좌이체': 'transfer', '카드': 'card' };
 const TZ = 'Asia/Seoul';
@@ -67,6 +67,9 @@ function sheets_() {
   if (!m) {
     m = ss.insertSheet('요약', 0);
     summary_(m);
+  } else if (!summaryOk_(m)) {
+    m.clear(); // 굿즈 목록이 바뀌면 요약표를 새로 그려요
+    summary_(m);
   }
   if (!t) {
     t = ss.insertSheet('삭제목록');
@@ -77,6 +80,11 @@ function sheets_() {
     t.hideColumns(9, 2);
   }
   return { sales: s, detail: d, trash: t };
+}
+
+function summaryOk_(m) {
+  const v = m.getRange(2, 1, GOODS.length + 1, 1).getValues().map(function (r) { return String(r[0]); });
+  return GOODS.every(function (g, i) { return v[i] === g; }) && v[GOODS.length] === '합계';
 }
 
 function summary_(m) {
